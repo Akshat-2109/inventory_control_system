@@ -13,7 +13,7 @@ def load_product_csv():
     """Load CSV into DB"""
     if not os.path.exists(PRODUCT_CSV):
         return
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     cur = conn.cursor()
     cur.execute("""CREATE TABLE IF NOT EXISTS product(
                         pid INTEGER PRIMARY KEY,
@@ -38,7 +38,7 @@ def load_product_csv():
 
 def update_product_csv():
     """Update CSV from DB"""
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     cur = conn.cursor()
     cur.execute("SELECT * FROM product")
     rows = cur.fetchall()
@@ -191,7 +191,7 @@ class productclass:
         self.cat_list=["Select"]
         self.sup_list=["Select"]
 
-        con=sqlite3.connect("ics.db")
+        con=sqlite3.connect(DB_PATH, timeout=10)
         cur=con.cursor()
 
         cur.execute("SELECT name FROM category")
@@ -219,8 +219,10 @@ class productclass:
             messagebox.showerror("Error","Enter Product Name")
             return False
 
-        if not self.var_price.get().isdigit():
-            messagebox.showerror("Error","Price must be numeric")
+        try:
+            float(self.var_price.get())
+        except ValueError:
+            messagebox.showerror("Error","Price must be a valid number")
             return False
 
         if not self.var_quantity.get().isdigit():
@@ -235,7 +237,7 @@ class productclass:
         if not self.validate():
             return
 
-        con=sqlite3.connect("ics.db")
+        con=sqlite3.connect("ics.db", timeout=10)
         cur=con.cursor()
 
         cur.execute("SELECT * FROM product WHERE Name=?",(self.var_pname.get(),))
@@ -279,7 +281,7 @@ class productclass:
     # ================= Show =================
     def show(self):
 
-        con=sqlite3.connect("ics.db")
+        con=sqlite3.connect("ics.db", timeout=10)
         cur=con.cursor()
 
         cur.execute("SELECT * FROM product")
@@ -307,58 +309,70 @@ class productclass:
             return
 
         self.var_pid.set(row[0])
-        self.var_cat.set(row[1])
-        self.var_supplier.set(row[2])
         self.var_pname.set(row[3])
         self.var_price.set(row[4])
         self.var_quantity.set(row[5])
         self.var_status.set(row[6])
 
+        # Look up category and supplier names from IDs
+        try:
+            con = sqlite3.connect(DB_PATH, timeout=10)
+            cur = con.cursor()
+            cur.execute("SELECT name FROM category WHERE cid=?", (row[1],))
+            cat = cur.fetchone()
+            if cat: self.var_cat.set(cat[0])
+
+            cur.execute("SELECT name FROM supplier WHERE sid=?", (row[2],))
+            sup = cur.fetchone()
+            if sup: self.var_supplier.set(sup[0])
+            con.close()
+        except:
+            pass
+
     # ================= Update =================
     def update(self):
 
         if self.var_pid.get()=="":
-            messagebox.showerror("Error","Select product")
+            messagebox.showerror("Error","Select product from table first")
             return
 
         if not self.validate():
             return
 
-        con=sqlite3.connect("ics.db")
-        cur=con.cursor()
+        try:
+            con=sqlite3.connect(DB_PATH, timeout=10)
+            cur=con.cursor()
 
-        
-        # Get category_id
-        cur.execute("SELECT cid FROM category WHERE name=?",(self.var_cat.get(),))
-        cat_id_row = cur.fetchone()
-        if not cat_id_row:
-            messagebox.showerror("Error","Selected category not found in DB")
-            return
-        cat_id = cat_id_row[0]
+            # Get category_id
+            cur.execute("SELECT cid FROM category WHERE name=?",(self.var_cat.get(),))
+            cat_id_row = cur.fetchone()
+            if not cat_id_row:
+                messagebox.showerror("Error","Selected category not found in DB")
+                con.close(); return
+            cat_id = cat_id_row[0]
 
-        # Get supplier_id
-        cur.execute("SELECT sid FROM supplier WHERE name=?",(self.var_supplier.get(),))
-        sup_id_row = cur.fetchone()
-        if not sup_id_row:
-            messagebox.showerror("Error","Selected supplier not found in DB")
-            return
-        sup_id = sup_id_row[0]
+            # Get supplier_id
+            cur.execute("SELECT sid FROM supplier WHERE name=?",(self.var_supplier.get(),))
+            sup_id_row = cur.fetchone()
+            if not sup_id_row:
+                messagebox.showerror("Error","Selected supplier not found in DB")
+                con.close(); return
+            sup_id = sup_id_row[0]
 
-        # Insert into DB
-        cur.execute("""
-        INSERT INTO product
-        (category_id,supplier_id,name,price,qty,status)
-        VALUES (?,?,?,?,?,?)
-        """, (cat_id, sup_id, self.var_pname.get(), self.var_price.get(), self.var_quantity.get(), self.var_status.get()))
+            cur.execute("""
+            UPDATE product SET category_id=?,supplier_id=?,name=?,price=?,qty=?,status=?
+            WHERE pid=?
+            """, (cat_id, sup_id, self.var_pname.get(), float(self.var_price.get()),
+                  int(self.var_quantity.get()), self.var_status.get(), int(self.var_pid.get())))
 
-        con.commit()
-        # Update CSV File
-        update_product_csv()
-        con.close()
-
-        messagebox.showinfo("Success","Product Updated Successfully")
-        load_product_csv()
-        self.show()
+            con.commit()
+            con.close()
+            update_product_csv()
+            messagebox.showinfo("Success","Product updated successfully!")
+            self.show()
+            self.clear()
+        except Exception as ex:
+            messagebox.showerror("Error",f"Update failed: {str(ex)}")
 
     # ================= Delete =================
     def delete(self):
@@ -367,7 +381,7 @@ class productclass:
             messagebox.showerror("Error","Select product")
             return
 
-        con=sqlite3.connect("ics.db")
+        con=sqlite3.connect("ics.db", timeout=10)
         cur=con.cursor()
 
         cur.execute("DELETE FROM product WHERE pid=?",(self.var_pid.get(),))
@@ -414,7 +428,7 @@ class productclass:
 
         column=field_map[self.var_searchby.get()]
 
-        con=sqlite3.connect("ics.db")
+        con=sqlite3.connect("ics.db", timeout=10)
         cur=con.cursor()
 
         cur.execute(f"SELECT * FROM product WHERE {column} LIKE ?",

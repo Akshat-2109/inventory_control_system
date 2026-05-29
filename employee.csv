@@ -1,6 +1,7 @@
 eid,name,email,gender,contact,dob,doj,password,utype,address,salary
 1,Mayank,Mayank@example.net,Male,8665740063,23-01-1996,03-09-2022,Mayank@123,Admin,"Unit 0697 Box 7605, DPO AP 06291",43644.0
 2,Alan Wilson,ashley03@example.org,Other,2778857475,03-05-1968,18-01-2024,s_9cOxb_,Employee,"2930 Joseph Lodge Apt. 727, South Edward, MP 69623",33831.0
+3,kumar,kumaar@ex.com,Male,9090909090,04-06-1970,09-08-2000,kumar@1234,Admin,Europe,80000.0
 4,Patty Taylor,jason64@example.org,Female,4790451907,08-12-1967,17-05-2022,c#1Rsbtr,Employee,"2070 Amanda Spurs, Mirandaborough, NM 50348",72363.0
 5,Dwayne Lopez,amber20@example.com,Female,1555001638,04-10-1968,10-07-2021,($7l2jNx,Admin,"6252 Watson Ways Apt. 354, East Susan, ID 32813",51568.0
 6,Randy Walker,john40@example.com,Other,2860644383,06-03-1986,11-08-2023,)F67TeWb,Employee,"0077 Montoya Camp Apt. 807, Calvinberg, GA 67009",51663.0

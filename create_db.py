@@ -2,7 +2,7 @@ import sqlite3
 
 def create_db():
 
-    con = sqlite3.connect("ics.db")
+    con = sqlite3.connect("ics.db", timeout=10)
     cur = con.cursor()
 
     # ================= EMPLOYEE =================

@@ -15,7 +15,7 @@ def load_category_csv():
     """Load CSV into DB (refresh DB)"""
     if not os.path.exists(CSV_FILE):
         return
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     cur = conn.cursor()
     # Create table if not exists
     cur.execute("""CREATE TABLE IF NOT EXISTS category(
@@ -34,7 +34,7 @@ def load_category_csv():
 
 def update_category_csv():
     """Update CSV from DB"""
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     cur = conn.cursor()
     cur.execute("SELECT * FROM category")
     rows = cur.fetchall()
@@ -74,7 +74,7 @@ class categoryClass:
 
         # ===== Category Name Entry =====
         Label(self.root,text="Enter Category Name",
-              font=("goudy old style",30),bg="white").place(x=500,y=100)
+              font=("goudy old style",30),bg="white").place(x=200,y=100)
         Entry(self.root,textvariable=self.var_name,
               font=("goudy old style",18),bg="lightyellow").place(x=50,y=170,width=300)
 
@@ -153,7 +153,7 @@ class categoryClass:
         if not self.validate():
             return
 
-        con = sqlite3.connect(DB_PATH)
+        con = sqlite3.connect(DB_PATH, timeout=10)
         cur = con.cursor()
         try:
             cur.execute("SELECT * FROM category WHERE name=?",(self.var_name.get(),))
@@ -183,7 +183,7 @@ class categoryClass:
 
     # ===== Show Categories =====
     def show(self):
-        con = sqlite3.connect(DB_PATH)
+        con = sqlite3.connect(DB_PATH, timeout=10)
         cur = con.cursor()
         try:
             cur.execute("SELECT * FROM category")
@@ -212,7 +212,7 @@ class categoryClass:
             return
         op = messagebox.askyesno("Confirm","Do you really want to delete?")
         if op:
-            con = sqlite3.connect(DB_PATH)
+            con = sqlite3.connect(DB_PATH, timeout=10)
             cur = con.cursor()
             try:
                 cur.execute("DELETE FROM category WHERE cid=?",(self.var_cat_id.get(),))

@@ -15,7 +15,7 @@ def load_csv_to_db(csv_file=CSV_FILE):
     if not os.path.exists(csv_file):
         return
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     cur = conn.cursor()
 
     # Create table if not exists
@@ -41,7 +41,7 @@ def load_csv_to_db(csv_file=CSV_FILE):
 
 def update_csv_from_db(csv_file=CSV_FILE):
     """Overwrite CSV with current DB supplier data"""
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=10)
     cur = conn.cursor()
     cur.execute("SELECT sid, name, contact, description FROM supplier")
     rows = cur.fetchall()
@@ -147,21 +147,24 @@ class supplierClass:
 
     # ===== Add Supplier =====
     def add(self):
-        if not self.validate():
-            return
-        conn = sqlite3.connect(DB_PATH)
-        cur = conn.cursor()
-        cur.execute("INSERT INTO supplier (name, contact, description) VALUES (?,?,?)",
-                    (self.var_name.get(), self.var_contact.get(), self.txt_desc.get('1.0', END).strip()))
-        conn.commit()
-        conn.close()
-        update_csv_from_db()  # Update CSV after DB change
-        self.show()
-        self.clear()
+        if not self.validate(): return
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=10)
+            cur = conn.cursor()
+            cur.execute("INSERT INTO supplier (name, contact, description) VALUES (?,?,?)",
+                        (self.var_name.get().strip(), self.var_contact.get().strip(),
+                         self.txt_desc.get('1.0', END).strip()))
+            conn.commit()
+            conn.close()
+            update_csv_from_db()
+            messagebox.showinfo("Success","Supplier added successfully!")
+            self.show()
+            self.clear()
+        except Exception as ex:
+            messagebox.showerror("Error",f"Failed to add supplier: {str(ex)}")
 
-    # ===== Show table =====
     def show(self):
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(DB_PATH, timeout=10)
         cur = conn.cursor()
         cur.execute("SELECT * FROM supplier")
         rows = cur.fetchall()
@@ -183,32 +186,41 @@ class supplierClass:
 
     # ===== Update supplier =====
     def update(self):
+        if self.var_sid.get() == "":
+            messagebox.showerror("Error","Please select a supplier from the table first"); return
         if not self.validate(): return
-        conn = sqlite3.connect(DB_PATH)
-        cur = conn.cursor()
-        cur.execute("UPDATE supplier SET name=?, contact=?, description=? WHERE sid=?",
-                    (self.var_name.get(), self.var_contact.get(), self.txt_desc.get('1.0', END).strip(), self.var_sid.get()))
-        conn.commit()
-        conn.close()
-        update_csv_from_db()
-        self.show()
-        self.clear()
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=10)
+            cur = conn.cursor()
+            cur.execute("UPDATE supplier SET name=?, contact=?, description=? WHERE sid=?",
+                        (self.var_name.get().strip(), self.var_contact.get().strip(),
+                         self.txt_desc.get('1.0', END).strip(), int(self.var_sid.get())))
+            conn.commit()
+            conn.close()
+            update_csv_from_db()
+            messagebox.showinfo("Success","Supplier updated successfully!")
+            self.show()
+            self.clear()
+        except Exception as ex:
+            messagebox.showerror("Error",f"Update failed: {str(ex)}")
 
-    # ===== Delete supplier =====
     def delete(self):
         if self.var_sid.get() == "":
-            messagebox.showerror("Error", "Select supplier first")
-            return
-        conn = sqlite3.connect(DB_PATH)
-        cur = conn.cursor()
-        cur.execute("DELETE FROM supplier WHERE sid=?", (self.var_sid.get(),))
-        conn.commit()
-        conn.close()
-        update_csv_from_db()
-        self.show()
-        self.clear()
+            messagebox.showerror("Error","Select a supplier from the table first"); return
+        if not messagebox.askyesno("Confirm","Are you sure you want to delete this supplier?"): return
+        try:
+            conn = sqlite3.connect(DB_PATH, timeout=10)
+            cur = conn.cursor()
+            cur.execute("DELETE FROM supplier WHERE sid=?", (int(self.var_sid.get()),))
+            conn.commit()
+            conn.close()
+            update_csv_from_db()
+            messagebox.showinfo("Deleted","Supplier deleted successfully!")
+            self.show()
+            self.clear()
+        except Exception as ex:
+            messagebox.showerror("Error",f"Delete failed: {str(ex)}")
 
-    # ===== Clear fields =====
     def clear(self):
         self.var_sid.set("")
         self.var_name.set("")
@@ -221,7 +233,7 @@ class supplierClass:
         if self.var_searchtxt.get() == "":
             messagebox.showerror("Error", "Enter SID to search")
             return
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(DB_PATH, timeout=10)
         cur = conn.cursor()
         cur.execute("SELECT * FROM supplier WHERE sid=?", (self.var_searchtxt.get(),))
         row = cur.fetchone()

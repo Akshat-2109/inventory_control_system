@@ -1,8 +1,12 @@
 from tkinter import *
 import os
+import sys
 import sqlite3
 import subprocess
 import hashlib
+import random
+import smtplib
+import email.mime.text
 from PIL import Image, ImageTk
 from tkinter import messagebox
 
@@ -10,6 +14,11 @@ from tkinter import messagebox
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 IMG_DIR = os.path.join(BASE_DIR, "images")
 DB_PATH = os.path.join(BASE_DIR, "ics.db")
+
+# ================= EMAIL CONFIG =================
+# Fill in your Gmail credentials here (use an App Password, not your real password)
+SMTP_EMAIL = "your_email@gmail.com"
+SMTP_PASSWORD = "your_app_password"
 
 
 class Login_System:
@@ -74,7 +83,7 @@ class Login_System:
               font=("times new roman", 15, "bold")).place(x=150, y=355)
 
         Button(login_frame,
-               text="Forget Password?",
+               text="Forgot Password?",
                command=self.forget_window,
                font=("times new roman", 13),
                bg="white",
@@ -119,7 +128,7 @@ class Login_System:
                 cur = con.cursor()
                 cur.execute(
                     "SELECT utype FROM employee WHERE eid=? AND password=?",
-                    (int(emp_id), password)   # <-- convert eid to int
+                    (int(emp_id), password)
                 )
                 user = cur.fetchone()
 
@@ -128,49 +137,197 @@ class Login_System:
                 else:
                     self.root.destroy()
                     if user[0] == "Admin":
-                        subprocess.run(["python", "dashboard.py"])
+                        subprocess.run([sys.executable, os.path.join(BASE_DIR, "dashboard.py")])
                     else:
-                        subprocess.run(["python", "billing.py"])
+                        subprocess.run([sys.executable, os.path.join(BASE_DIR, "billing.py")])
 
         except Exception as ex:
             messagebox.showerror("Error", f"Database Error: {str(ex)}", parent=self.root)
 
-    # ============ Forget Password ============
-    def forget_window(self):
+    # ============ Send OTP via Email ============
+    def send_otp_email(self, recipient_email, otp):
+        try:
+            msg = email.mime.text.MIMEText(
+                f"Hello,\n\nYour OTP for password reset is: {otp}\n\n"
+                f"This OTP is valid for 5 minutes.\n\n"
+                f"If you did not request this, please ignore this email.\n\n"
+                f"Regards,\nInventory Control System"
+            )
+            msg["Subject"] = "Password Reset OTP - Inventory Control System"
+            msg["From"] = SMTP_EMAIL
+            msg["To"] = recipient_email
 
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+                server.login(SMTP_EMAIL, SMTP_PASSWORD)
+                server.sendmail(SMTP_EMAIL, recipient_email, msg.as_string())
+            return True
+        except Exception as ex:
+            messagebox.showerror(
+                "Email Error",
+                f"Could not send OTP email.\n"
+                f"Please check SMTP credentials in login.py.\n\nError: {str(ex)}",
+                parent=self.root
+            )
+            return False
+
+    # ============ Forgot Password Window ============
+    def forget_window(self):
         emp_id = self.employee_id.get().strip()
 
         if emp_id == "":
-            messagebox.showerror("Error", "Employee ID is required", parent=self.root)
+            messagebox.showerror("Error", "Please enter your Employee ID first", parent=self.root)
+            return
+
+        try:
+            emp_id_int = int(emp_id)
+        except ValueError:
+            messagebox.showerror("Error", "Employee ID must be a number", parent=self.root)
             return
 
         try:
             with sqlite3.connect(DB_PATH) as con:
                 cur = con.cursor()
-
-                cur.execute("SELECT email FROM employee WHERE eid=?", (emp_id,))
+                cur.execute("SELECT email FROM employee WHERE eid=?", (emp_id_int,))
                 user = cur.fetchone()
 
                 if user is None:
-                    messagebox.showerror("Error", "Invalid Employee ID", parent=self.root)
+                    messagebox.showerror("Error", "No employee found with this ID", parent=self.root)
                     return
 
-                self.forget_win = Toplevel(self.root)
-                self.forget_win.title("Reset Password")
-                self.forget_win.geometry("400x250+500+150")
-
-                Label(self.forget_win,
-                      text="Reset Password",
-                      font=("goudy old style", 18, "bold"),
-                      bg="#3f51b5",
-                      fg="white").pack(fill=X)
-
-                Label(self.forget_win,
-                      text="Feature coming soon 😊",
-                      font=("times new roman", 14)).pack(pady=50)
+                email_addr = user[0]
+                if not email_addr or email_addr.strip() == "":
+                    messagebox.showerror(
+                        "Error",
+                        "No email address is registered for this Employee ID.\n"
+                        "Please contact the administrator.",
+                        parent=self.root
+                    )
+                    return
 
         except Exception as ex:
-            messagebox.showerror("Error", str(ex), parent=self.root)
+            messagebox.showerror("Error", f"Database Error: {str(ex)}", parent=self.root)
+            return
+
+        # Generate 6-digit OTP
+        otp_generated = str(random.randint(100000, 999999))
+
+        # Send OTP
+        if not self.send_otp_email(email_addr, otp_generated):
+            return
+
+        # ====== OTP Verification Window ======
+        otp_win = Toplevel(self.root)
+        otp_win.title("Forgot Password - OTP Verification")
+        otp_win.geometry("430x380+460+160")
+        otp_win.resizable(False, False)
+        otp_win.grab_set()
+
+        # Header
+        Label(otp_win,
+              text="Password Reset",
+              font=("goudy old style", 18, "bold"),
+              bg="#3f51b5",
+              fg="white").pack(fill=X)
+
+        Label(otp_win,
+              text=f"OTP sent to: {email_addr[:4]}***@{email_addr.split('@')[-1]}",
+              font=("times new roman", 11),
+              fg="#555555").pack(pady=(15, 2))
+
+        Label(otp_win,
+              text="Enter the 6-digit OTP sent to your email",
+              font=("times new roman", 12)).pack(pady=2)
+
+        # OTP Entry
+        otp_frame = Frame(otp_win, bg="white")
+        otp_frame.pack(pady=8)
+        Label(otp_frame, text="OTP:", font=("times new roman", 13), bg="white").grid(row=0, column=0, padx=5)
+        var_otp = StringVar()
+        Entry(otp_frame, textvariable=var_otp, font=("times new roman", 14),
+              bg="#ECECEC", width=12, justify="center").grid(row=0, column=1, padx=5)
+
+        Label(otp_win, text="New Password:", font=("times new roman", 13)).pack(pady=(10, 2))
+        var_newpass = StringVar()
+        Entry(otp_win, textvariable=var_newpass, show="*",
+              font=("times new roman", 13), bg="#ECECEC", width=22).pack()
+
+        Label(otp_win, text="Confirm New Password:", font=("times new roman", 13)).pack(pady=(8, 2))
+        var_confirmpass = StringVar()
+        Entry(otp_win, textvariable=var_confirmpass, show="*",
+              font=("times new roman", 13), bg="#ECECEC", width=22).pack()
+
+        # ====== Reset Password Action ======
+        def reset_password():
+            entered_otp = var_otp.get().strip()
+            new_pass = var_newpass.get().strip()
+            confirm_pass = var_confirmpass.get().strip()
+
+            if entered_otp == "":
+                messagebox.showerror("Error", "Please enter the OTP", parent=otp_win)
+                return
+
+            if entered_otp != otp_generated:
+                messagebox.showerror("Error", "Incorrect OTP. Please try again.", parent=otp_win)
+                return
+
+            if new_pass == "":
+                messagebox.showerror("Error", "New password cannot be empty", parent=otp_win)
+                return
+
+            if len(new_pass) < 6:
+                messagebox.showerror("Error", "Password must be at least 6 characters", parent=otp_win)
+                return
+
+            if new_pass != confirm_pass:
+                messagebox.showerror("Error", "Passwords do not match", parent=otp_win)
+                return
+
+            try:
+                with sqlite3.connect(DB_PATH) as con:
+                    cur = con.cursor()
+                    cur.execute(
+                        "UPDATE employee SET password=? WHERE eid=?",
+                        (new_pass, emp_id_int)
+                    )
+                    con.commit()
+
+                    # Also update CSV if it exists
+                    import csv
+                    csv_path = os.path.join(BASE_DIR, "employee.csv")
+                    if os.path.exists(csv_path):
+                        cur.execute("SELECT * FROM employee")
+                        rows = cur.fetchall()
+                        with open(csv_path, 'w', newline='') as f:
+                            writer = csv.DictWriter(f, fieldnames=[
+                                'eid', 'name', 'email', 'gender', 'contact',
+                                'dob', 'doj', 'password', 'utype', 'address', 'salary'
+                            ])
+                            writer.writeheader()
+                            for r in rows:
+                                writer.writerow({
+                                    'eid': r[0], 'name': r[1], 'email': r[2],
+                                    'gender': r[3], 'contact': r[4], 'dob': r[5],
+                                    'doj': r[6], 'password': r[7], 'utype': r[8],
+                                    'address': r[9], 'salary': r[10]
+                                })
+
+                messagebox.showinfo(
+                    "Success",
+                    "Password has been reset successfully!\nYou can now log in with your new password.",
+                    parent=otp_win
+                )
+                otp_win.destroy()
+
+            except Exception as ex:
+                messagebox.showerror("Error", f"Failed to update password: {str(ex)}", parent=otp_win)
+
+        Button(otp_win,
+               text="Verify OTP & Reset Password",
+               command=reset_password,
+               font=("Arial Rounded MT Bold", 12),
+               bg="#3f51b5",
+               fg="white",
+               cursor="hand2").pack(pady=14, ipadx=5, ipady=4)
 
 
 # ================= RUN APP =================

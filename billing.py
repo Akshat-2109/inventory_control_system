@@ -1,10 +1,16 @@
 from tkinter import * 
 from PIL import Image, ImageTk
 import os
+import subprocess
+import sys
 from tkinter import ttk, messagebox
 import sqlite3
 import time
 import tempfile
+import sys
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "ics.db")
 
 class billclass:
     def __init__(self, root):
@@ -235,7 +241,7 @@ class billclass:
 
 
     def show(self):
-        con=sqlite3.connect(database=r'ics.db')
+        con=sqlite3.connect(database=r'ics.db', timeout=10)
         cur=con.cursor()
         try:
             cur.execute("select pid,name,price,qty from product where status='Active'")
@@ -249,7 +255,7 @@ class billclass:
             con.close()
 
     def search(self):
-        con=sqlite3.connect(database=r'ics.db')
+        con=sqlite3.connect(database=r'ics.db', timeout=10)
         cur=con.cursor()
         try:
             if self.var_search.get()=="":
@@ -340,8 +346,8 @@ class billclass:
         
         self.discount=(self.bill_amnt*5)/100
         self.net_pay=self.bill_amnt-self.discount       #Discounted Price
-        self.lbl_amnt.config(text=f'Bill Amount\n{str(self.bill_amnt)}')
-        self.lbl_net_pay.config(text=f'Net Pay\n{str(self.net_pay)}')
+        self.lbl_amnt.config(text=f'Bill Amount\n{self.bill_amnt:.2f}')
+        self.lbl_net_pay.config(text=f'Net Pay\n{self.net_pay:.2f}')
         self.cartTitle.config(text=f"Cart   Total Product: [{str(len(self.cart_list))}]")
 
 
@@ -358,8 +364,11 @@ class billclass:
         #     con.close()
 
     def generate_bill(self):
-        if self.var_cname.get()=='' or self.var_contact.get()=='':
-            messagebox.showerror('Error',f"Customer Details are Required",parent=self.root)
+        contact_val = self.var_contact.get().strip()
+        if self.var_cname.get().strip()=='' or contact_val=='':
+            messagebox.showerror('Error',"Customer Name and Contact No. are required",parent=self.root)
+        elif not contact_val.isdigit() or len(contact_val)!=10:
+            messagebox.showerror('Error',"Contact No. must be exactly 10 digits",parent=self.root)
         elif len(self.cart_list)==0:
             messagebox.showerror('Error',f"Please Add product to the Cart!!!",parent=self.root)
         else:
@@ -407,7 +416,7 @@ Product Name\t\tQTY\tPrice
         self.txt_bill_area.insert(END,bill_bottom_temp)
 
     def bill_middle(self):
-        con=sqlite3.connect(database=r'ics.db')
+        con=sqlite3.connect(database=r'ics.db', timeout=10)
         cur=con.cursor()
         try:
             for row in self.cart_list:
@@ -451,6 +460,11 @@ Product Name\t\tQTY\tPrice
         self.show()
         self.show_cart()
         self.chk_print=0
+        self.lbl_amnt.config(text='Bill Amount\n[0]')
+        self.lbl_net_pay.config(text='Net Pay\n[0]')
+        self.bill_amnt=0
+        self.net_pay=0
+        self.discount=0
 
 
     def update_date_time(self):
@@ -467,11 +481,11 @@ Product Name\t\tQTY\tPrice
             open(new_file,'w').write(self.txt_bill_area.get('1.0',END))
             os.startfile(new_file,'print')
         else:
-            messagebox.showinfo('Print',"Please Generate bill, to print the reciept", parent=self.root)
+            messagebox.showinfo('Print',"Please Generate bill, to print the receipt", parent=self.root)
             
     def logout(self):
         self.root.destroy()
-        os.system("python login.py")
+        subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "login.py")])
 
 # ==== MAIN PROGRAM ====
 if __name__=="__main__":
